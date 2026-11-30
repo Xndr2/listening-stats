@@ -131,7 +131,8 @@ export const statsFmProvider: Provider = {
 					).catch(() => undefined)
 				: Promise.resolve(undefined),
 			// Day-of-month buckets only identify days uniquely inside one month.
-			a.window.end - a.window.start <= 31 * 86_400_000
+			// (+1 h: October has a 25-hour day where summer time ends.)
+			a.window.end - a.window.start <= 31 * 86_400_000 + 3_600_000
 				? dateStats(range(a), a.signal).catch(() => undefined)
 				: Promise.resolve(undefined),
 			sfmItems<SfmTopGenre[]>(u, "/top/genres", { ...range(a), limit: 1 }, "array", a.signal).catch(() => []),
