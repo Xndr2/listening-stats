@@ -44,6 +44,9 @@ export interface Aggregate {
 	tracks: Map<string, TrackRow>;
 	artists: Map<string, ArtistRow>;
 	albums: Map<string, AlbumRow>;
+	/** Name key -> the key that name's rows are counted under (see `slot`). */
+	artistNames: Map<string, string>;
+	albumNames: Map<string, string>;
 	hourCounts: number[];
 	hourMs: number[];
 	weekdayCounts: number[];
@@ -59,6 +62,8 @@ export function emptyAggregate(): Aggregate {
 		tracks: new Map(),
 		artists: new Map(),
 		albums: new Map(),
+		artistNames: new Map(),
+		albumNames: new Map(),
 		hourCounts: Array(24).fill(0),
 		hourMs: Array(24).fill(0),
 		weekdayCounts: Array(7).fill(0),
@@ -69,11 +74,49 @@ export function emptyAggregate(): Aggregate {
 
 export const isPlay = (e: PlayEvent) => e.type !== "skip";
 
-/** Imported rows sometimes lack an artist uri; fall back to the name. */
-export const artistKey = (e: Pick<PlayEvent, "artistUri" | "artistName">) =>
-	e.artistUri || `name:${e.artistName.toLowerCase()}`;
+/**
+ * Imported rows have no Spotify artist or album id (Spotify's history only
+ * has names), just a stand-in uri or none. They are keyed by name, and join
+ * the real artist or album of the same name when one is in the data.
+ */
+const isStandIn = (uri: string) => !uri || uri.startsWith("listening-stats:");
 
-const albumKey = (e: PlayEvent) => e.albumUri || `name:${e.albumName.toLowerCase()}|${e.artistName.toLowerCase()}`;
+export const artistNameKey = (name: string) => `name:${name.toLowerCase()}`;
+const albumNameKey = (e: PlayEvent) => `name:${e.albumName.toLowerCase()}|${e.artistName.toLowerCase()}`;
+
+export const artistKey = (e: Pick<PlayEvent, "artistUri" | "artistName">) =>
+	isStandIn(e.artistUri) ? artistNameKey(e.artistName) : e.artistUri;
+
+/**
+ * The key a row is counted under. Rows with a stand-in uri go to the real
+ * entry of the same name if one exists; when the first real one shows up
+ * after them, their counts move over to it.
+ */
+function slot<T extends Counter & { uri: string }>(
+	map: Map<string, T>,
+	names: Map<string, string>,
+	uri: string,
+	nameKey: string,
+): string {
+	const known = names.get(nameKey);
+	if (isStandIn(uri)) {
+		if (known === undefined) names.set(nameKey, nameKey);
+		return known ?? nameKey;
+	}
+	if (known === nameKey) {
+		const old = map.get(nameKey);
+		map.delete(nameKey);
+		if (old) {
+			const real = map.get(uri);
+			if (real) {
+				real.count += old.count;
+				real.ms += old.ms;
+			} else map.set(uri, { ...old, uri, ...("key" in old ? { key: uri } : {}) });
+		}
+	}
+	if (known === undefined || known === nameKey) names.set(nameKey, uri);
+	return uri;
+}
 
 export function addRows(agg: Aggregate, rows: PlayEvent[]): void {
 	for (const e of rows) {
@@ -111,7 +154,7 @@ export function addRows(agg: Aggregate, rows: PlayEvent[]): void {
 			});
 		}
 
-		const ak = artistKey(e);
+		const ak = slot(agg.artists, agg.artistNames, e.artistUri, artistNameKey(e.artistName));
 		const a = agg.artists.get(ak);
 		if (a) {
 			a.count++;
@@ -119,7 +162,7 @@ export function addRows(agg: Aggregate, rows: PlayEvent[]): void {
 		} else agg.artists.set(ak, { key: ak, uri: e.artistUri, name: e.artistName, count: 1, ms });
 
 		if (e.albumName || e.albumUri) {
-			const bk = albumKey(e);
+			const bk = slot(agg.albums, agg.albumNames, e.albumUri, albumNameKey(e));
 			const b = agg.albums.get(bk);
 			if (b) {
 				b.count++;
