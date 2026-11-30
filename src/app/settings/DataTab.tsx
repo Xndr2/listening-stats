@@ -15,6 +15,7 @@ function summary(r: ImportResult): string {
 	if (r.duplicates) parts.push(`${formatNumber(r.duplicates)} were already here.`);
 	if (r.ignored) parts.push(`${formatNumber(r.ignored)} podcasts or empty streams were left out.`);
 	if (r.errors) parts.push(`${formatNumber(r.errors)} rows couldn't be read.`);
+	if (r.settings) parts.push("Your settings were restored too.");
 	return parts.join(" ");
 }
 
@@ -47,7 +48,7 @@ export function DataTab() {
 		if (!f) return;
 		void run("import", async () => {
 			const r = await importFile(f);
-			setMsg({ ok: r.imported > 0 || r.duplicates > 0, text: summary(r), details: r.errorDetails });
+			setMsg({ ok: r.imported > 0 || r.duplicates > 0 || r.settings > 0, text: summary(r), details: r.errorDetails });
 		});
 		if (input.current) input.current.value = "";
 	};
