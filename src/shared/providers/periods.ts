@@ -41,6 +41,12 @@ function startOfDay(d: Date): Date {
 	return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+/** Same day n months back, clamped to that month's length (31 Aug -> 28 Feb, not 3 Mar). */
+function monthsBack(d: Date, n: number): Date {
+	const last = new Date(d.getFullYear(), d.getMonth() - n + 1, 0).getDate();
+	return new Date(d.getFullYear(), d.getMonth() - n, Math.min(d.getDate(), last));
+}
+
 function addDays(d: Date, n: number): Date {
 	return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
@@ -78,8 +84,8 @@ export function periodWindow(id: PeriodId, now: number = Date.now(), weekStart: 
 			prevStart = addDays(start, -28);
 			break;
 		case "last-6-months":
-			start = new Date(today.getFullYear(), today.getMonth() - 6, today.getDate() + 1);
-			prevStart = new Date(today.getFullYear(), today.getMonth() - 12, today.getDate() + 1);
+			start = addDays(monthsBack(today, 6), 1);
+			prevStart = addDays(monthsBack(today, 12), 1);
 			break;
 		case "this-year":
 			start = new Date(today.getFullYear(), 0, 1);
