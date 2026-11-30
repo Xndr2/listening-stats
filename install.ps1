@@ -76,8 +76,7 @@ function Resolve-ZipUrl {
         $rel = Invoke-RestMethod -Uri $apiLatest -Headers @{ Accept = "application/vnd.github+json" } -ErrorAction Stop
     }
     catch {
-        $nonce = [guid]::NewGuid().ToString("N")
-        return "https://github.com/$Slug/releases/latest/download/listening-stats.zip?t=$nonce"
+        return "https://github.com/$Slug/releases/latest/download/listening-stats.zip"
     }
     $match = @($rel.assets | Where-Object { $_.name -eq "listening-stats.zip" })
     if ($match.Count -lt 1) {
