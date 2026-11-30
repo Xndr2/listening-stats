@@ -6,19 +6,24 @@ import { LOG_PREFIX } from "../shared/constants/app";
 import { type TrackerHealth, V3_KEYS } from "../shared/constants/storage-keys";
 import { captureError } from "../shared/errors/capture";
 import { getSetting, playThresholdMs } from "../shared/settings/registry";
-import { addPlayEvent, updatePlaytime } from "../shared/storage/play-events";
+import { addPlayEvent, recentPlayEvents, updatePlaytime } from "../shared/storage/play-events";
 import {
 	type Effect,
 	initialState,
+	type ResumedPlay,
 	step,
 	type TrackerEvent,
 	type TrackerSettings,
 	type TrackerState,
 	type TrackMeta,
 } from "../shared/tracker/reducer";
+import type { PlayEvent } from "../shared/types/play-event";
 import { spotifyImageUrl } from "../shared/util/spotify-image";
 
 const TICK_MS = 2000;
+/** A track coming back further in than this after a restart is the same play continuing. */
+const RESUME_MIN_POSITION_MS = 5000;
+const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 let state: TrackerState = initialState;
 let privateSession = false;
@@ -66,6 +71,47 @@ function currentMeta(): TrackMeta | null {
 	};
 }
 
+// --- resuming after a restart ---------------------------------------------
+
+/**
+ * Spotify reopens on the track it closed on, at the same position; without
+ * this the rest of that track would be saved as a second play. The newest
+ * play row is the one to continue: IndexedDB, not localStorage, because a
+ * killed Spotify loses the last seconds of localStorage writes.
+ */
+let resumable: PlayEvent | undefined;
+/** How far the player position may be from the row's saved time (seeks, the last unsaved seconds). */
+const RESUME_SLACK_MS = 30_000;
+
+function takeResume(uri: string, positionMs: number): ResumedPlay | undefined {
+	const p = resumable;
+	resumable = undefined; // only the first track after startup can continue a play
+	if (!p?.id || p.type === "skip" || p.trackUri !== uri || positionMs < RESUME_MIN_POSITION_MS) return undefined;
+	if (Date.now() - (p.endedAt || p.startedAt) > RESUME_MAX_AGE_MS) return undefined;
+	// Same track twice in a row: the newest row is the earlier, finished run.
+	if (positionMs < p.playedMs - RESUME_SLACK_MS) return undefined;
+	const key = state.nextKey;
+	idByKey.set(key, p.id);
+	return { key, startedAt: p.startedAt, listenedMs: p.playedMs };
+}
+
+/** How often the open play's heard time is written while it plays. */
+const SAVE_PLAYING_MS = 15_000;
+let lastProgressSave = 0;
+
+/** Keeps the open play row's time current, so a restart continues from about where it was. */
+function saveProgress(): void {
+	const cur = state.current;
+	const now = Date.now();
+	if (cur?.recordKey == null || cur.playingSince === null || now - lastProgressSave < SAVE_PLAYING_MS) return;
+	const id = idByKey.get(cur.recordKey);
+	if (id == null) return;
+	lastProgressSave = now;
+	const heard = cur.listenedMs + (now - cur.playingSince);
+	const ms = cur.meta.durationMs > 0 ? Math.min(heard, cur.meta.durationMs) : heard;
+	queue = queue.then(() => updatePlaytime(id, ms, now)).catch(() => {});
+}
+
 // --- effect runner ---------------------------------------------------------
 
 const idByKey = new Map<number, number | null>();
@@ -73,7 +119,9 @@ let queue: Promise<void> = Promise.resolve();
 
 async function runEffect(fx: Effect): Promise<void> {
 	if (fx.type === "insert") {
-		idByKey.set(fx.key, await addPlayEvent(fx.event));
+		const id = await addPlayEvent(fx.event);
+		// Skips are final; only plays get a later update.
+		if (fx.event.type !== "skip") idByKey.set(fx.key, id);
 	} else {
 		const id = idByKey.get(fx.key);
 		idByKey.delete(fx.key);
@@ -112,11 +160,13 @@ function onSongChange(): void {
 		dispatch({ type: "stop" });
 		return;
 	}
+	const positionMs = Spicetify.Player.getProgress();
 	dispatch({
 		type: "trackStart",
 		meta,
 		isPaused: Spicetify.Player.data?.isPaused ?? false,
-		positionMs: Spicetify.Player.getProgress(),
+		positionMs,
+		resume: takeResume(meta.uri, positionMs),
 	});
 }
 
@@ -160,10 +210,16 @@ function watchPrivateSession(): Promise<void> {
 
 export async function startTracker(): Promise<void> {
 	await watchPrivateSession();
+	resumable = await recentPlayEvents(1)
+		.then((rows) => rows[0])
+		.catch(() => undefined);
 	Spicetify.Player.addEventListener("songchange", onSongChange);
 	Spicetify.Player.addEventListener("onplaypause", onPlayPause);
 	Spicetify.Player.addEventListener("onprogress", onProgress);
-	setInterval(() => dispatch({ type: "tick" }), TICK_MS);
+	setInterval(() => {
+		dispatch({ type: "tick" });
+		saveProgress();
+	}, TICK_MS);
 	// Spotify quitting: the threshold insert has already happened for any
 	// counted track; this records the final playtime if the write gets through.
 	window.addEventListener("pagehide", () => dispatch({ type: "stop" }));

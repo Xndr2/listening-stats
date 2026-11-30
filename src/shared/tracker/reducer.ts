@@ -62,8 +62,19 @@ export interface TrackerState {
 	nextKey: number;
 }
 
+/**
+ * The play that was still open when Spotify last closed. When the same track
+ * comes back mid-way after a restart it continues that row instead of
+ * counting the rest as a second play. `key` is already mapped to its DB id.
+ */
+export interface ResumedPlay {
+	key: number;
+	startedAt: number;
+	listenedMs: number;
+}
+
 export type TrackerEvent =
-	| { type: "trackStart"; meta: TrackMeta; isPaused: boolean; positionMs: number }
+	| { type: "trackStart"; meta: TrackMeta; isPaused: boolean; positionMs: number; resume?: ResumedPlay }
 	| { type: "pause" }
 	| { type: "resume" }
 	| { type: "progress"; positionMs: number }
@@ -87,8 +98,13 @@ const FULL_PLAY_RATIO = 0.9;
 const RESTART_TAIL_RATIO = 0.9;
 const RESTART_HEAD_MS = 5000;
 
+/**
+ * Capped at the track length: the wall clock keeps running when a laptop
+ * sleeps mid-track without a pause event, which would otherwise count hours.
+ */
 function listened(cur: Current, now: number): number {
-	return cur.listenedMs + (cur.playingSince === null ? 0 : Math.max(0, now - cur.playingSince));
+	const ms = cur.listenedMs + (cur.playingSince === null ? 0 : Math.max(0, now - cur.playingSince));
+	return cur.meta.durationMs > 0 ? Math.min(ms, cur.meta.durationMs) : ms;
 }
 
 function ignoreReason(meta: TrackMeta, ctx: Context, lastPlayUri: string | null): Current["ignored"] {
@@ -157,7 +173,23 @@ function begin(
 	isPaused: boolean,
 	positionMs: number,
 	ctx: Context,
+	resume?: ResumedPlay,
 ): TrackerState {
+	if (resume) {
+		return {
+			current: {
+				meta,
+				startedAt: resume.startedAt,
+				listenedMs: resume.listenedMs,
+				playingSince: isPaused ? null : ctx.now,
+				lastPositionMs: positionMs,
+				ignored: null,
+				recordKey: resume.key,
+			},
+			lastPlayUri: meta.uri,
+			nextKey: Math.max(state.nextKey, resume.key + 1),
+		};
+	}
 	return {
 		...state,
 		current: {
@@ -207,7 +239,7 @@ export function step(
 				break;
 			}
 			next = finish(next, ctx, effects);
-			next = begin(next, event.meta, event.isPaused, event.positionMs, ctx);
+			next = begin(next, event.meta, event.isPaused, event.positionMs, ctx, event.resume);
 			break;
 		}
 		case "pause":
