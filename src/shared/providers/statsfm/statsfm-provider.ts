@@ -61,12 +61,16 @@ async function statsFmIdsFor(
 	if (!spotifyId || !t.name.trim()) return [];
 	const qs = new URLSearchParams({ query: t.name.trim(), type: "track", limit: "50" });
 	const body = await getJson<{ items?: { tracks?: SfmTrack[] } }>(`${SFM_BASE}/search/elastic?${qs}`, { signal });
-	const artist = norm(t.artistName.split(",")[0] ?? "");
+	// Several artists are joined with ", ", but some names contain a comma themselves.
+	const full = norm(t.artistName);
+	const first = norm(t.artistName.split(",")[0] ?? "");
 	const ids = (body?.items?.tracks ?? [])
 		.filter(
 			(r) =>
 				r.externalIds?.spotify?.includes(spotifyId) ||
-				(norm(r.name) === norm(t.name) && !!artist && r.artists.some((a) => norm(a.name) === artist)),
+				(norm(r.name) === norm(t.name) &&
+					!!full &&
+					r.artists.some((a) => norm(a.name) === full || norm(a.name) === first)),
 		)
 		.map((r) => r.id)
 		.filter(Number.isInteger);

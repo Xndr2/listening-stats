@@ -82,7 +82,10 @@ const artistNames = (h: Hit) => (h.artists?.items ?? []).map((a) => norm(a.profi
 
 export function pickMatch(kind: Kind, hits: Hit[], name: string, artist: string): Resolved | null {
 	const n = norm(name);
-	const a = norm(artist.split(",")[0] ?? "");
+	// stats.fm joins several artists with ", ", but names like "Tyler, The Creator"
+	// have a comma of their own: accept the whole name or its first part.
+	const a = norm(artist);
+	const first = norm(artist.split(",")[0] ?? "");
 	for (const h of hits) {
 		if (kind === "artist" && h.__typename === "Artist" && norm(h.profile?.name ?? "") === n) {
 			return { uri: h.uri as string, image: pickImage(h.visuals?.avatarImage?.sources) };
@@ -91,7 +94,7 @@ export function pickMatch(kind: Kind, hits: Hit[], name: string, artist: string)
 			kind === "track" &&
 			h.__typename === "Track" &&
 			norm(h.name ?? "") === n &&
-			(!a || artistNames(h).includes(a))
+			(!a || artistNames(h).some((x) => x === a || x === first))
 		) {
 			return {
 				uri: h.uri as string,
@@ -104,7 +107,7 @@ export function pickMatch(kind: Kind, hits: Hit[], name: string, artist: string)
 			kind === "album" &&
 			h.__typename === "Album" &&
 			norm(h.name ?? "") === n &&
-			(!a || artistNames(h).includes(a))
+			(!a || artistNames(h).some((x) => x === a || x === first))
 		) {
 			return { uri: h.uri as string, image: pickImage(h.coverArt?.sources) };
 		}
