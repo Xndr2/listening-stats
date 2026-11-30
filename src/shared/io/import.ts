@@ -91,15 +91,21 @@ export async function importRows(parsed: Parsed): Promise<ImportResult> {
 		for (const r of rows) remember(index, r);
 	});
 
+	// The 90 s window only applies against rows already saved (the same play
+	// tracked live and then imported from Spotify starts a little apart). Inside
+	// one file only exact copies are duplicates: a skip and a replay a few
+	// seconds later, or a short track on repeat, are separate plays.
+	const seen = new Set<string>();
 	const fresh: PlayEvent[] = [];
 	for (let i = 0; i < clean.length; i++) {
 		const e = clean[i];
 		if (i % 5000 === 4999) await breathe();
-		if (isDuplicate(index, e)) {
+		const exact = `${e.trackUri}|${e.startedAt}|${e.type ?? "play"}`;
+		if (seen.has(exact) || isDuplicate(index, e)) {
 			res.duplicates++;
 			continue;
 		}
-		remember(index, e);
+		seen.add(exact);
 		fresh.push(e);
 	}
 	// Insert in slices so one huge import doesn't hold a single giant transaction.
