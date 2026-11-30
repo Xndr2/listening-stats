@@ -63,7 +63,8 @@ type GraphQL = {
 async function search(term: string): Promise<Hit[]> {
 	const gql = (globalThis as { Spicetify?: { GraphQL?: GraphQL } }).Spicetify?.GraphQL;
 	const def = gql?.Definitions?.searchModalResults;
-	if (!gql?.Request || !def) return [];
+	// Thrown, not [], so "search isn't ready" is never cached as "no match".
+	if (!gql?.Request || !def) throw new Error("Spotify search isn't available");
 	const r = (await gql.Request(def, {
 		searchTerm: term,
 		offset: 0,
@@ -75,7 +76,8 @@ async function search(term: string): Promise<Hit[]> {
 		includeArtistHasConcertsField: false,
 		includeAuthors: false,
 	})) as { data?: { searchV2?: { topResultsV2?: { itemsV2?: Array<{ item?: { data?: Hit } }> } } } };
-	return (r.data?.searchV2?.topResultsV2?.itemsV2 ?? []).map((i) => i.item?.data).filter((h): h is Hit => !!h?.uri);
+	if (!r.data?.searchV2) throw new Error("Spotify search returned no data");
+	return (r.data.searchV2.topResultsV2?.itemsV2 ?? []).map((i) => i.item?.data).filter((h): h is Hit => !!h?.uri);
 }
 
 const artistNames = (h: Hit) => (h.artists?.items ?? []).map((a) => norm(a.profile?.name ?? ""));
@@ -145,7 +147,10 @@ export function resolve(kind: Kind, name: string, artist = ""): Promise<Resolved
 			const cached = await v3Get<{ at: number; v: Resolved | null }>("cache", key).catch(() => undefined);
 			if (cached && Date.now() - cached.at < TTL) return cached.v;
 			const hits = await slot(() => search(kind === "artist" ? name : `${name} ${artist}`)).catch(() => null);
-			if (hits === null) return null; // search failed: don't cache, try again next time
+			if (hits === null) {
+				memory.delete(key); // search failed: don't cache, try again next time
+				return null;
+			}
 			let v = pickMatch(kind, hits, name, artist);
 			// Quick search results carry no album name; one track lookup adds it.
 			if (v && kind === "track" && !v.albumName)
