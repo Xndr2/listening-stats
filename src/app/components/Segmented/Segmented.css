@@ -2,7 +2,7 @@
 	display: inline-flex;
 	gap: 2px;
 	padding: 3px;
-	border-radius: 999px;
+	border-radius: var(--ls-pill);
 	background: var(--ls-panel);
 	flex: none;
 }
@@ -10,7 +10,7 @@
 .ls-seg-opt {
 	border: 0;
 	background: transparent;
-	border-radius: 999px;
+	border-radius: var(--ls-pill);
 	padding: 6px 12px;
 	font-size: var(--ls-fs-sm);
 	font-weight: 600;

@@ -34,6 +34,11 @@
 	--ls-space-6: 32px;
 	--ls-radius: 8px;
 	--ls-radius-art: 4px;
+	/* Pills and knobs follow the theme: themes that square every button (e.g.
+	   "text") set --border-radius, and a round frame around square buttons
+	   looks broken. Without it they stay round. */
+	--ls-pill: var(--border-radius, 999px);
+	--ls-round: var(--border-radius, 50%);
 
 	--ls-fs-xs: 0.75rem; /* 12 */
 	--ls-fs-sm: 0.875rem; /* 14 */

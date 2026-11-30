@@ -83,10 +83,10 @@
 	max-width: 320px;
 }
 
+/* One per row: in two columns a switch sat right next to the other column's label. */
 .ls-share-toggles {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--ls-space-2) var(--ls-space-5);
+	gap: var(--ls-space-2);
 	padding: var(--ls-space-3) 0;
 	border-top: 1px solid var(--ls-line);
 	border-bottom: 1px solid var(--ls-line);
