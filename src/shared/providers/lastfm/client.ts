@@ -49,6 +49,30 @@ const ERR_RATE = 29;
 const KEY_REJECTED =
 	"Last.fm didn't accept the API key. Since 1 December, keys only work if the account that owns them has Last.fm Pro.";
 
+/**
+ * Last.fm sends rate limits as HTTP 200 with an error code. Reported as a
+ * failure so the circuit breaker sees them, instead of resetting on "success".
+ */
+const rateLimited = (body: unknown) =>
+	(body as { error?: unknown } | null)?.error === ERR_RATE
+		? new HttpError("rate-limited", "Last.fm asked us to slow down")
+		: null;
+
+// A handful of calls at a time across all widgets: Last.fm allows about 5 a second per key.
+const MAX_RUNNING = 4;
+let running = 0;
+const waiting: Array<() => void> = [];
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+	if (running >= MAX_RUNNING) await new Promise<void>((r) => waiting.push(r));
+	running++;
+	try {
+		return await fn();
+	} finally {
+		running--;
+		waiting.shift()?.();
+	}
+}
+
 export async function lfmCall<T>(
 	method: string,
 	params: Record<string, string | number>,
@@ -64,7 +88,7 @@ export async function lfmCall<T>(
 	});
 	let body: T & { error?: number; message?: string };
 	try {
-		body = await getJson(`${BASE}?${qs}`, { signal });
+		body = await limited(() => getJson(`${BASE}?${qs}`, { signal, bodyError: rateLimited }));
 	} catch (e) {
 		// 403 from Last.fm = bad key; give the user something to act on
 		if (e instanceof HttpError && e.kind === "auth") throw new HttpError("auth", KEY_REJECTED, e.status);
