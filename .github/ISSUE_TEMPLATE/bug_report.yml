@@ -1,0 +1,42 @@
+name: Bug report
+description: Something isn't working
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes: { label: What happened? }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce, placeholder: "1. Go to...\n2. Click..." }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Expected behavior }
+  - type: input
+    id: app-version
+    attributes: { label: Listening Stats version, description: "Shown at the bottom of the Listening Stats page", placeholder: "v3.2" }
+    validations: { required: true }
+  - type: dropdown
+    id: provider
+    attributes: { label: Provider, options: [Local, stats.fm, Last.fm] }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes: { label: OS, options: [Windows, Linux, macOS] }
+    validations: { required: true }
+  - type: input
+    id: spicetify
+    attributes: { label: Spicetify version, description: "Top left (3 dots) > `Help` > `About Spotify`\nOr run `spicetify -v`" }
+    validations: { required: true }
+  - type: input
+    id: spotify
+    attributes: { label: Spotify version, description: "Top left (3 dots) > `Help` > `About Spotify`" }
+    validations: { required: true }
+  - type: textarea
+    id: config
+    attributes: { label: Spicetify config, description: "Run `spicetify config` and paste the output", render: text }
+  - type: textarea
+    id: screenshots
+    attributes: { label: Screenshots / extra context }
