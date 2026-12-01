@@ -3,7 +3,7 @@
  * Esc closes) with a live preview on the left and every option on the right.
  * The last choices are remembered for next time.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { V3_PREFIX } from "../../shared/constants/storage-keys";
 import { captureError } from "../../shared/errors/capture";
 import { readLastFmConfig } from "../../shared/providers/lastfm/client";
@@ -46,9 +46,22 @@ const DEFAULTS: Options = {
 	title: "",
 };
 
+const pick = <T,>(v: unknown, allowed: readonly T[], fallback: T): T =>
+	allowed.includes(v as T) ? (v as T) : fallback;
+
+/** Saved options are checked one by one, so a stale or hand-edited value can't leave the preview empty. */
 function loadOptions(): Options {
 	try {
-		return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Options>) };
+		const o = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Options>;
+		return {
+			...DEFAULTS,
+			...o,
+			content: pick(o.content, ["tracks", "artists", "albums", "genres", "stats"], DEFAULTS.content),
+			count: pick(o.count, [3, 5, 10], DEFAULTS.count),
+			layout: pick(o.layout, ["story", "square", "wide"], DEFAULTS.layout),
+			background: pick(o.background, ["cover", "dark", "light", "accent"], DEFAULTS.background),
+			title: typeof o.title === "string" ? o.title : DEFAULTS.title,
+		};
 	} catch {
 		return DEFAULTS;
 	}
@@ -69,6 +82,8 @@ function username(providerId: string, spotifyName: string | undefined): string |
 	// Platform.username is an internal account id, not something to show people.
 	return spotifyName;
 }
+
+const DRAW_FAILED = "Couldn't draw the card.";
 
 const plays = (n: number) => `${formatNumber(n)} ${n === 1 ? "play" : "plays"}`;
 
@@ -100,7 +115,19 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 		}
 	};
 
-	const c = opts.content;
+	const contentOptions = (
+		[
+			{ value: "tracks", label: "Tracks", q: "topTracks" },
+			{ value: "artists", label: "Artists", q: "topArtists" },
+			{ value: "albums", label: "Albums", q: "topAlbums" },
+			{ value: "genres", label: "Genres", q: "topGenres" },
+			{ value: "stats", label: "Stats", q: "summary" },
+		] as const
+	).filter((o) => supports(provider, o.q));
+	// A saved choice this source can't show (genres on Last.fm) falls back to the first one it can.
+	const c: Content = contentOptions.some((o) => o.value === opts.content)
+		? opts.content
+		: (contentOptions[0]?.value ?? "stats");
 	const summary = usePeriodQuery("summary", 10, open);
 	const hourly = usePeriodQuery("hourly", 10, open && c === "stats");
 	const tracks = usePeriodQuery("topTracks", 10, open && c === "tracks");
@@ -117,29 +144,34 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 
 	const s = summary.data;
 	const counts = opts.showCounts && provider.perItemCounts();
-	let items: CardData["items"] | undefined;
-	if (c === "tracks")
-		items = tracks.data?.map((x) => ({
-			title: x.name,
-			subtitle: x.artistName,
-			image: x.image,
-			value: counts && x.count !== undefined ? plays(x.count) : "",
-		}));
-	if (c === "artists")
-		items = artists.data?.map((x) => ({
-			title: x.name,
-			subtitle: x.genres?.[0] ?? "",
-			image: x.image,
-			value: counts && x.count !== undefined ? plays(x.count) : "",
-		}));
-	if (c === "albums")
-		items = albums.data?.map((x) => ({
-			title: x.name,
-			subtitle: x.artistName,
-			image: x.image,
-			value: counts && x.count !== undefined ? plays(x.count) : "",
-		}));
-	if (c === "genres") items = genres.data?.map((x) => ({ title: x.name, subtitle: formatPercent(x.share), value: "" }));
+	// Memoised: a new array every render would redraw the card in a loop (the draw sets state).
+	const items = useMemo((): CardData["items"] | undefined => {
+		const value = (count: number | undefined) => (counts && count !== undefined ? plays(count) : "");
+		if (c === "tracks")
+			return tracks.data?.map((x) => ({
+				title: x.name,
+				subtitle: x.artistName,
+				image: x.image,
+				value: value(x.count),
+			}));
+		if (c === "artists")
+			return artists.data?.map((x) => ({
+				title: x.name,
+				subtitle: x.genres?.[0] ?? "",
+				image: x.image,
+				value: value(x.count),
+			}));
+		if (c === "albums")
+			return albums.data?.map((x) => ({
+				title: x.name,
+				subtitle: x.artistName,
+				image: x.image,
+				value: value(x.count),
+			}));
+		if (c === "genres")
+			return genres.data?.map((x) => ({ title: x.name, subtitle: formatPercent(x.share), value: "" }));
+		return undefined;
+	}, [c, counts, tracks.data, artists.data, albums.data, genres.data]);
 	const ready = c === "stats" ? !!s : !!items;
 
 	useEffect(() => {
@@ -151,7 +183,7 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 						{ label: "Plays", value: formatNumber(s.plays) },
 						...(s.uniqueArtists !== undefined ? [{ label: "Artists", value: formatNumber(s.uniqueArtists) }] : []),
 						...(s.uniqueTracks !== undefined ? [{ label: "Tracks", value: formatNumber(s.uniqueTracks) }] : []),
-						...(s.streak ? [{ label: "Streak", value: `${s.streak} days` }] : []),
+						...(s.streak ? [{ label: "Streak", value: `${s.streak} ${s.streak === 1 ? "day" : "days"}` }] : []),
 						...(hourly.data?.counts.some((x) => x > 0)
 							? [
 									{
@@ -187,6 +219,7 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 			.then((b) => {
 				if (!live) return;
 				setBlob(b);
+				setStatus((old) => (old === DRAW_FAILED ? null : old));
 				setPreview((old) => {
 					if (old) URL.revokeObjectURL(old);
 					return URL.createObjectURL(b);
@@ -194,7 +227,7 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 			})
 			.catch((e) => {
 				void captureError(e, "app", "handled", "share");
-				if (live) setStatus("Couldn't draw the card.");
+				if (live) setStatus(DRAW_FAILED);
 			});
 		return () => {
 			live = false;
@@ -218,16 +251,6 @@ export function ShareDialog({ open, onClose }: { open: boolean; onClose: () => v
 		a.download = `listening-stats-${c}-${periodId}.png`;
 		a.click();
 	};
-
-	const contentOptions = (
-		[
-			{ value: "tracks", label: "Tracks", q: "topTracks" },
-			{ value: "artists", label: "Artists", q: "topArtists" },
-			{ value: "albums", label: "Albums", q: "topAlbums" },
-			{ value: "genres", label: "Genres", q: "topGenres" },
-			{ value: "stats", label: "Stats", q: "summary" },
-		] as const
-	).filter((o) => supports(provider, o.q));
 
 	return (
 		<dialog
