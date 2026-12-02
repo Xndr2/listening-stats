@@ -16,6 +16,8 @@ export interface Parsed {
 	rows: unknown[];
 	/** Rows dropped on purpose (podcasts, zero-length), not errors. */
 	ignored: number;
+	/** Saved settings from a v3 backup, by localStorage key. */
+	settings?: Record<string, unknown>;
 }
 
 export class ImportFormatError extends Error {}
@@ -152,8 +154,11 @@ export async function parseImport(name: string, data: ArrayBuffer, skipBelowMs: 
 	}
 	if (json && typeof json === "object" && !Array.isArray(json)) {
 		const o = json as Record<string, unknown>;
-		if (o.format === "listening-stats" && Array.isArray(o.events))
-			return { format: "Listening Stats v3 export", rows: o.events, ignored: 0 };
+		if (o.format === "listening-stats" && Array.isArray(o.events)) {
+			const settings =
+				o.settings && typeof o.settings === "object" ? (o.settings as Record<string, unknown>) : undefined;
+			return { format: "Listening Stats v3 export", rows: o.events, ignored: 0, settings };
+		}
 		if (o.version === 1 && Array.isArray(o.events))
 			return { format: "Listening Stats v2 backup", rows: o.events, ignored: 0 };
 		if ("topTracks" in o || "totalPlays" in o) {
