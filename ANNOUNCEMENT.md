@@ -1,3 +1,2 @@
-# LastFM Will Go Paid
-LastFM API access will go paid on December 1st! Unless you have a Pro account there, Listening Stats will become broken. Switch to local or StatsFM tracking.  
-I am looking into adding more providers like ListenBrainz.
+# Thanks to everyone who used Listening Stats this year! 
+Come share your Wrapped in our Discord Events channel and possibly win a $20 Steam game -> discord.gg/XtqbFAHk6a
