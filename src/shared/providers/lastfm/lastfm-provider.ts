@@ -231,7 +231,9 @@ export const lastFmProvider: Provider = {
 
 	async playCount({ track, window, signal }) {
 		const c = cfg();
-		const artist = track.artistName.split(",")[0]?.trim() ?? "";
+		// Last.fm and Spotify's player both give one artist; splitting on "," would
+		// turn "Tyler, The Creator" into "Tyler".
+		const artist = track.artistName.trim();
 		if (window) {
 			// Scrobbles of this one track inside the window; only the total is needed.
 			const r = await lfmCall<{ trackscrobbles?: { "@attr"?: { total?: string } } }>(

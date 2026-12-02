@@ -74,7 +74,7 @@ async function artistsNeedingLookupWithNames(now = Date.now(), since = 0): Promi
 			// Imported rows can carry odd ids; one bad id fails the whole batch of 50.
 			if (!/^spotify:artist:[A-Za-z0-9]{22}$/.test(e.artistUri)) continue;
 			const r = records.get(e.artistUri);
-			if (!r || now - r.updatedAt > STALE_MS) want.set(e.artistUri, e.artistName.split(",")[0]?.trim() ?? "");
+			if (!r || now - r.updatedAt > STALE_MS) want.set(e.artistUri, e.artistName.trim());
 		}
 	});
 	return want;
