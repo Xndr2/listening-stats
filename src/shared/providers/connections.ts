@@ -7,6 +7,7 @@ import { EVENTS, emit } from "../constants/events";
 import { getSetting, type ProviderId, setSetting } from "../settings/registry";
 import { mirrorCredentials } from "../storage/credential-mirror";
 import { isValidApiKey, isValidLfmUsername, lfmCall, writeLastFmConfig } from "./lastfm/client";
+import { fetchLbUser, isValidLbUsername, writeListenBrainzConfig } from "./listenbrainz/client";
 import { fetchSfmUser, isValidUsername, writeStatsFmConfig } from "./statsfm/client";
 
 function changed(): void {
@@ -45,8 +46,22 @@ export async function connectLastFm(usernameInput: string, keyInput: string): Pr
 	return res.user?.name ?? username;
 }
 
+export async function connectListenBrainz(input: string): Promise<string> {
+	const username = input
+		.trim()
+		.replace(/^https?:\/\/(www\.)?listenbrainz\.org\/user\//i, "")
+		.replace(/\/$/, "");
+	if (!isValidLbUsername(username))
+		throw new Error("Use the username from your ListenBrainz profile link, like listenbrainz.org/user/your-name.");
+	const who = await fetchLbUser(username);
+	writeListenBrainzConfig({ username: who, connectedAt: Date.now() });
+	changed();
+	return who;
+}
+
 export function disconnect(id: Exclude<ProviderId, "local">): void {
 	if (id === "statsfm") writeStatsFmConfig(null);
+	else if (id === "listenbrainz") writeListenBrainzConfig(null);
 	else writeLastFmConfig(null);
 	if (getSetting("activeProvider") === id) setSetting("activeProvider", "local");
 	changed();

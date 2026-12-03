@@ -36,8 +36,8 @@ export function Notices() {
 				<div className="ls-notice-row">
 					<p className="ls-notice-text">
 						<strong>Last.fm now needs Pro.</strong> Since 1 December, Last.fm only accepts API keys from accounts with
-						Last.fm Pro. If your account doesn't have it, Last.fm stats will stop loading. Local and stats.fm still
-						work.
+						Last.fm Pro. If your account doesn't have it, Last.fm stats will stop loading. Local, stats.fm and
+						ListenBrainz still work.
 					</p>
 					<div className="ls-notice-actions">
 						<button

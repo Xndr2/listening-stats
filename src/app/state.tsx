@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { EVENTS, listen } from "../shared/constants/events";
 import { addBreadcrumb } from "../shared/errors/log";
 import { readLastFmConfig } from "../shared/providers/lastfm/client";
+import { readListenBrainzConfig } from "../shared/providers/listenbrainz/client";
 import {
 	fromV2PeriodId,
 	PERIOD_IDS,
@@ -47,7 +48,13 @@ const Ctx = createContext<AppState | null>(null);
 function sourceKey(): string {
 	const id = activeProviderId();
 	const account =
-		id === "statsfm" ? readStatsFmConfig()?.username : id === "lastfm" ? readLastFmConfig()?.username : "";
+		id === "statsfm"
+			? readStatsFmConfig()?.username
+			: id === "lastfm"
+				? readLastFmConfig()?.username
+				: id === "listenbrainz"
+					? readListenBrainzConfig()?.username
+					: "";
 	return account ? `${id}@${account.toLowerCase()}` : id;
 }
 

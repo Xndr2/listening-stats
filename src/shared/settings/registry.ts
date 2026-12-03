@@ -88,7 +88,7 @@ function v2Pref<T>(field: string, check: (v: unknown) => v is T): () => T | unde
 
 const v3 = (name: string) => `${V3_PREFIX}${name}`;
 
-export const PROVIDER_IDS = ["local", "statsfm", "lastfm"] as const;
+export const PROVIDER_IDS = ["local", "statsfm", "lastfm", "listenbrainz"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export const RANK_MODES = ["streams", "minutes"] as const;
 export type RankMode = (typeof RANK_MODES)[number];

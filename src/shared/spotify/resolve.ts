@@ -163,18 +163,23 @@ export function resolve(kind: Kind, name: string, artist = ""): Promise<Resolved
  * so they can be played, liked, right-clicked and put in playlists. Rows that
  * already have one, or don't match, stay as they were. `artistOf` picks the
  * name to match on (default: the row's artistName).
+ *
+ * `fillImages` also looks up rows that already have a Spotify uri but no
+ * cover. ListenBrainz listens often carry a Spotify id but no artwork; the
+ * known uri is kept, only the cover and album are filled from the match.
  */
 export function withSpotify<
 	T extends { uri: string; name: string; artistName?: string; image?: string; albumName?: string; albumUri?: string },
->(kind: Kind, rows: T[], artistOf: (r: T) => string = (r) => r.artistName ?? ""): Promise<T[]> {
+>(kind: Kind, rows: T[], artistOf: (r: T) => string = (r) => r.artistName ?? "", fillImages = false): Promise<T[]> {
 	return Promise.all(
 		rows.map(async (r) => {
-			if (r.uri.startsWith("spotify:")) return r;
+			const spotify = r.uri.startsWith("spotify:");
+			if (spotify && (r.image || !fillImages)) return r;
 			const hit = await resolve(kind, r.name, artistOf(r)).catch(() => null);
 			if (!hit) return r;
 			const album =
 				kind === "track" ? { albumName: r.albumName ?? hit.albumName, albumUri: r.albumUri ?? hit.albumUri } : {};
-			return { ...r, uri: hit.uri, image: r.image ?? hit.image, ...album };
+			return { ...r, uri: spotify ? r.uri : hit.uri, image: r.image ?? hit.image, ...album };
 		}),
 	);
 }
