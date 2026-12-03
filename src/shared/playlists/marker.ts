@@ -63,9 +63,16 @@ export function decodeMarker(description: string | undefined | null): Marker | n
 	};
 }
 
-/** Replaces (or appends) the marker, keeping whatever text precedes it. */
+/** Ends the description Listening Stats writes itself ("Your top 20 tracks ... Updated by Listening Stats."). */
+const OWN_TEXT = /Updated by Listening Stats\.$/;
+
+/**
+ * Replaces (or appends) the marker. Text the user wrote before it is kept;
+ * our own text is rewritten, so it follows a changed period or size.
+ */
 export function withMarker(description: string, text: string, m: Marker): string {
-	const base = description.replace(RE, "").trim() || text;
+	const kept = description.replace(RE, "").trim();
+	const base = kept && !OWN_TEXT.test(kept) ? kept : text;
 	// Spotify caps descriptions at 300 characters; the marker must survive.
 	const marker = encodeMarker(m);
 	return `${base.slice(0, 300 - marker.length - 1)} ${marker}`;

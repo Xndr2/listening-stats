@@ -171,10 +171,8 @@ export async function build(
 				rank: getSetting("rankMode"),
 				limit: c.size * 2, // some rows (local files, imports) can't go in a playlist
 			});
-			const uris = top
-				.map((t) => t.uri)
-				.filter((u) => TRACK_URI.test(u))
-				.slice(0, c.size);
+			// stats.fm can list one Spotify track under several of its own ids.
+			const uris = [...new Set(top.map((t) => t.uri).filter((u) => TRACK_URI.test(u)))].slice(0, c.size);
 			if (uris.length === 0) return { status: "skipped", reason: "no-tracks" };
 
 			let uri = c.uri;
