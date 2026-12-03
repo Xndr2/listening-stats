@@ -9,7 +9,16 @@ import { allArtistRecords } from "../../storage/artists";
 import { countTrackPlays, forEachPlayEventChunk, lastWriteAt, recentPlayEvents } from "../../storage/play-events";
 import { dateKey, PERIOD_IDS, windowDays } from "../periods";
 import type { Buckets, DayCount, Provider, QueryArgs, Summary, TopGenre } from "../types";
-import { type Aggregate, addRows, artistKey, emptyAggregate, isPlay, ranked, streakFrom } from "./aggregate";
+import {
+	type Aggregate,
+	addRows,
+	artistKey,
+	artistNameKey,
+	emptyAggregate,
+	isPlay,
+	ranked,
+	streakFrom,
+} from "./aggregate";
 
 interface AllTimeIndex {
 	firstPlayAt: number | undefined;
@@ -117,9 +126,13 @@ export const localProvider: Provider = {
 			? await aggregateRange(a.window.previous.start, stableEnd(a.window.previous.end))
 			: undefined;
 		let newArtists = 0;
-		for (const key of agg.artists.keys()) {
-			const first = idx.artistFirstSeen.get(key);
-			if (first !== undefined && first >= a.window.start) newArtists++;
+		for (const r of agg.artists.values()) {
+			// Imported rows of this artist are indexed under its name, not its uri.
+			const first = Math.min(
+				idx.artistFirstSeen.get(r.key) ?? Number.POSITIVE_INFINITY,
+				idx.artistFirstSeen.get(artistNameKey(r.name)) ?? Number.POSITIVE_INFINITY,
+			);
+			if (first !== Number.POSITIVE_INFINITY && first >= a.window.start) newArtists++;
 		}
 		const genres = await genreCounts(agg, a.rank).catch(() => []);
 		const total = agg.plays + agg.skips;
