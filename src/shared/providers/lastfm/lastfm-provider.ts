@@ -37,12 +37,35 @@ const count = (s: string | undefined) => Number.parseInt(s ?? "", 10) || 0;
 const isAllTime = (a: QueryArgs) => a.window.id === "all-time";
 const win = (a: QueryArgs) => ({ from: sec(Math.max(0, a.window.start)), to: sec(a.window.end) });
 
+type Scrobbles = { tracks: LfmTrack[]; partial: boolean };
+
+/**
+ * The hour and weekday widgets ask for the same range at the same time; they
+ * share one walk through the pages instead of each fetching up to 15.
+ */
+const sharedScrobbles = new Map<string, Promise<Scrobbles>>();
+const SHARE_MS = 60_000;
+
+function scrobbles(from: number, to: number, signal?: AbortSignal): Promise<Scrobbles> {
+	const key = `${cfg().username}|${from}|${to}`;
+	let p = sharedScrobbles.get(key);
+	if (!p) {
+		// Not tied to one caller's signal, since others may be waiting on it too.
+		p = fetchScrobbles(from, to);
+		sharedScrobbles.set(key, p);
+		const drop = () => sharedScrobbles.delete(key);
+		p.then(() => setTimeout(drop, SHARE_MS), drop);
+	}
+	if (!signal) return p;
+	return new Promise((resolve, reject) => {
+		if (signal.aborted) return reject(signal.reason);
+		signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+		p.then(resolve, reject);
+	});
+}
+
 /** Scrobbles (oldest page last) in [from, to], up to MAX_PAGES pages. */
-async function scrobbles(
-	from: number,
-	to: number,
-	signal?: AbortSignal,
-): Promise<{ tracks: LfmTrack[]; partial: boolean }> {
+async function fetchScrobbles(from: number, to: number, signal?: AbortSignal): Promise<Scrobbles> {
 	const c = cfg();
 	type Page = { recenttracks: { track: LfmTrack | LfmTrack[]; "@attr": { totalPages: string } } };
 	const first = await lfmCall<Page>("user.getrecenttracks", { from, to, limit: PAGE_SIZE, page: 1 }, c, signal);

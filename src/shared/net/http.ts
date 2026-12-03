@@ -46,7 +46,13 @@ function breakerFor(host: string): Breaker {
 
 export async function getJson<T>(
 	url: string,
-	opts: { signal?: AbortSignal; timeoutMs?: number; headers?: Record<string, string> } = {},
+	opts: {
+		signal?: AbortSignal;
+		timeoutMs?: number;
+		headers?: Record<string, string>;
+		/** For APIs that report errors (rate limits too) inside a 200 response. */
+		bodyError?: (body: unknown) => HttpError | null;
+	} = {},
 ): Promise<T> {
 	const host = new URL(url).host;
 	const b = breakerFor(host);
@@ -92,9 +98,12 @@ export async function getJson<T>(
 		let body: T;
 		try {
 			body = (await res.json()) as T;
-		} catch {
+		} catch (err) {
+			if (opts.signal?.aborted) throw err; // caller cancelled mid-body: not a host failure
 			return fail(new HttpError("bad-response", `${host} sent something unreadable`));
 		}
+		const bad = opts.bodyError?.(body);
+		if (bad) return fail(bad);
 		b.failures = 0;
 		return body;
 	} finally {
