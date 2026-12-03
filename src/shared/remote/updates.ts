@@ -26,7 +26,8 @@ export function compareVersions(a: string, b: string): number {
 	if (x.pre === y.pre) return 0;
 	if (!x.pre) return 1;
 	if (!y.pre) return -1;
-	return x.pre < y.pre ? -1 : 1;
+	// Numeric parts compare as numbers, so beta.10 is newer than beta.9.
+	return Math.sign(x.pre.localeCompare(y.pre, "en", { numeric: true })) || 0;
 }
 
 export interface ReleaseInfo {
