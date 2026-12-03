@@ -14,7 +14,7 @@ const STEPS = [
 	{
 		sel: ".ls-source",
 		title: "Where your stats come from",
-		text: "Switch between this device, stats.fm and Last.fm here.",
+		text: "Switch between this device, stats.fm, Last.fm and ListenBrainz here.",
 	},
 	{
 		sel: ".ls-period-wide, .ls-period-narrow",

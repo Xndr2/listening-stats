@@ -29,7 +29,8 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
 			<h2 className="ls-setup-title">Welcome to Listening Stats</h2>
 			<p className="ls-setup-lead">
 				It shows what you've been listening to, right here in Spotify. It starts tracking on this device straight away,
-				with no account. If you already use stats.fm or Last.fm, you can connect them for your full history.
+				with no account. If you already use stats.fm, Last.fm or ListenBrainz, you can connect them for your full
+				history.
 			</p>
 			{more ? (
 				<div className="ls-setup-sources">
@@ -42,7 +43,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
 						<span className="ls-muted">Starts empty and fills up as you listen. Nothing leaves your computer.</span>
 					</button>
 					<button type="button" className="ls-setup-card" onClick={() => setMore(true)}>
-						<span className="ls-setup-card-title">Connect stats.fm or Last.fm</span>
+						<span className="ls-setup-card-title">Connect stats.fm, Last.fm or ListenBrainz</span>
 						<span className="ls-muted">See your history from before today. You can switch any time in Settings.</span>
 					</button>
 				</div>

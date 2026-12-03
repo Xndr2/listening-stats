@@ -89,6 +89,13 @@ export async function getJson<T>(
 		if (res.status === 401 || res.status === 403)
 			return fail(new HttpError("auth", `${host} refused access`, res.status));
 		if (!res.ok) return fail(new HttpError("server", `${host} returned ${res.status}`, res.status));
+		// 204 means "no content" (a successful empty answer), not a broken reply.
+		// Treat it as success so stats endpoints for a brand-new user don't count
+		// toward the circuit breaker.
+		if (res.status === 204) {
+			b.failures = 0;
+			return undefined as T;
+		}
 		let body: T;
 		try {
 			body = (await res.json()) as T;

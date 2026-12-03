@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { V3_PREFIX } from "../../shared/constants/storage-keys";
 import { captureError } from "../../shared/errors/capture";
 import { readLastFmConfig } from "../../shared/providers/lastfm/client";
+import { readListenBrainzConfig } from "../../shared/providers/listenbrainz/client";
 import { PERIOD_LABELS } from "../../shared/providers/periods";
 import { readStatsFmConfig } from "../../shared/providers/statsfm/client";
 import { supports } from "../../shared/providers/types";
@@ -79,6 +80,7 @@ const HEADINGS: Record<Content, string> = {
 function username(providerId: string, spotifyName: string | undefined): string | undefined {
 	if (providerId === "statsfm") return readStatsFmConfig()?.username;
 	if (providerId === "lastfm") return readLastFmConfig()?.username;
+	if (providerId === "listenbrainz") return readListenBrainzConfig()?.username;
 	// Platform.username is an internal account id, not something to show people.
 	return spotifyName;
 }

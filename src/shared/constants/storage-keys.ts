@@ -22,6 +22,7 @@ export const V2_KEYS = {
 	STATSFM_CONFIG: `${V2}statsfm`,
 	LASTFM_CONFIG: `${V2}lastfm-provider`,
 	LASTFM_API_KEY: `${V2}lastfm-api-key`,
+	LISTENBRAINZ_CONFIG: `${V2}listenbrainz`,
 	PROVIDER_WIZARD_SEEN: `${V2}provider-wizard-seen`,
 	PROVIDER_PERIODS: `${V2}provider-periods`,
 	RANK_MODE: `${V2}rank-mode`,

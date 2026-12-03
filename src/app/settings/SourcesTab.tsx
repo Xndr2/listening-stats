@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
-import { connectLastFm, connectStatsFm, disconnect } from "../../shared/providers/connections";
+import { connectLastFm, connectListenBrainz, connectStatsFm, disconnect } from "../../shared/providers/connections";
 import { readLastFmConfig } from "../../shared/providers/lastfm/client";
+import { readListenBrainzConfig } from "../../shared/providers/listenbrainz/client";
 import { isConnected, PROVIDERS } from "../../shared/providers/registry";
 import { readStatsFmConfig } from "../../shared/providers/statsfm/client";
 import type { ProviderId } from "../../shared/settings/registry";
@@ -85,6 +86,81 @@ function StatsFm() {
 	);
 }
 
+function ListenBrainz() {
+	const cfg = readListenBrainzConfig();
+	const [name, setName] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+	const id = useId();
+	const connect = async () => {
+		setBusy(true);
+		setMsg(null);
+		try {
+			const who = await connectListenBrainz(name);
+			setMsg({ ok: true, text: `Connected as ${who}.` });
+			setName("");
+		} catch (e) {
+			setMsg({ ok: false, text: describeError(e) });
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<Section
+			title="ListenBrainz"
+			description={
+				<>
+					Free and public. In ListenBrainz, connect Spotify under{" "}
+					<a href="https://listenbrainz.org/settings/music-services/" target="_blank" rel="noreferrer noopener">
+						Settings → Music services
+					</a>{" "}
+					so their server records every Spotify device. This app only reads your public username.
+				</>
+			}
+		>
+			{cfg ? (
+				<Row
+					label={`Connected as ${cfg.username}`}
+					hint="Play counts come from ListenBrainz; it doesn't store skips or listening time."
+					control={
+						<div className="ls-set-buttons">
+							<UseButton id="listenbrainz" />
+							<button type="button" className="ls-btn-secondary" onClick={() => disconnect("listenbrainz")}>
+								Disconnect
+							</button>
+						</div>
+					}
+				/>
+			) : (
+				<form
+					className="ls-set-form"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void connect();
+					}}
+				>
+					<label htmlFor={id} className="ls-set-label">
+						ListenBrainz username
+					</label>
+					<div className="ls-set-inline">
+						<TextField
+							id={id}
+							value={name}
+							onChange={setName}
+							placeholder="your-name or listenbrainz.org/user/your-name"
+							invalid={msg?.ok === false}
+						/>
+						<button type="submit" className="ls-btn-primary" disabled={busy || !name.trim()}>
+							{busy ? "Checking…" : "Connect"}
+						</button>
+					</div>
+				</form>
+			)}
+			{msg && <p className={`ls-set-msg ${msg.ok ? "is-ok" : "is-err"}`}>{msg.text}</p>}
+		</Section>
+	);
+}
+
 function LastFm() {
 	const cfg = readLastFmConfig();
 	const [name, setName] = useState("");
@@ -116,8 +192,8 @@ function LastFm() {
 					<a href="https://www.last.fm/api/account/create" target="_blank" rel="noreferrer noopener">
 						last.fm/api
 					</a>
-					). Since 1 December, Last.fm only accepts keys from accounts with Last.fm Pro. Without Pro, use Local or
-					stats.fm instead. Last.fm doesn't track listening time, so it ranks by plays only.
+					). Since 1 December, Last.fm only accepts keys from accounts with Last.fm Pro. Without Pro, use Local,
+					stats.fm or ListenBrainz instead. Last.fm doesn't track listening time, so it ranks by plays only.
 				</>
 			}
 		>
@@ -171,6 +247,7 @@ export function SourcesTab() {
 				<Row label={PROVIDERS.local.name} hint="Always available" control={<UseButton id="local" />} />
 			</Section>
 			<StatsFm />
+			<ListenBrainz />
 			<LastFm />
 		</>
 	);
